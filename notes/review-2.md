@@ -71,3 +71,57 @@
 | `catalog/templatetags/member.py:16` | `discount_rate`는 `MEMBER_DISCOUNT_RATES[tier]`를 바로 인덱싱한다. 알 수 없는 등급이면 `KeyError`가 난다. 기존 `member_price`도 같았다. 등급은 `set_tier`가 `TIERS`로 거르므로 지금 경로에서는 나지 않는다(추측: `set_tier` 본문은 리뷰어가 열어 보지 않았다). | 조치 없음. |
 
 (Git의 LF → CRLF 경고는 내용 변경이 아니라 줄바꿈 설정 경고다.)
+
+---
+
+# 두 번째 리뷰 (code-review: Standards · Spec)
+
+범위: `git diff baseline-2..fixed-2`(커밋 `9c72072 문제 2 수정` 하나). 첫 리뷰(review-diff)와 다른 눈으로 보려고 담당 서브에이전트가 `code-review`의 두 축(Standards · Spec)을 직접 차례로 리뷰했다. 명세는 `docs/request-2.md` · `docs/rules-2.md` · `harness/CONTRACT-2.md`, 코딩 기준은 CLAUDE.md다. 이슈 트래커는 없다. 담당이 `check.py 2`를 다시 돌려 확인했다.
+
+**결론: 필수 수정 없음. 참고 3건이 있다. `baseline-2..fixed-2`는 요청 2의 완료 조건과 제약 1~4를 지킨다.**
+
+범위 확인: `baseline-2`=`dbcaaf6`, `fixed-2`=`9c72072`. 앱 파일 3개(`catalog/shop_views.py` · `catalog/templatetags/member.py` · `templates/partials/header_extra.html`)와 `notes/FEATURE_MAP.md` · `notes/review-2.md`가 바뀌었다. `[회귀 테스트] 6개 중 6개 통과` · `[재현 테스트] 3개 중 3개 통과` · `[그 밖의 테스트] test_2_ids.py — 9개 중 9개 통과`.
+
+## Standards 축 (CLAUDE.md 기준)
+
+| 항목 | 결과 | 근거 |
+|---|---|---|
+| 폴더 권한: 테스트 · `harness/` · seed · `diagnostics.py` · 제공 도구 · `docs/` · `.claude/`를 건드리지 않았다 | 충족 | 위 경로를 대상으로 한 `git diff --name-only`가 비었다. |
+| 「수정 파일」 3개 밖의 앱 코드를 바꾸지 않았다 | 충족 | 바뀐 앱 파일이 수정 파일 3개와 같다. `notes/`는 참여자 영역이다. |
+| 원인에 직접 관련된 코드만, 어떤 입력에도 맞는 일반 코드로 고쳤다 | 충족 | 계산 4곳을 `member_price` 한 곳으로 모았다(`shop_views.py:17,63,82`). 특정 가격 · 상품에 맞춘 분기는 없다. |
+| `member.py:23-24`의 `rate == 0` 분기 | 충족(참고 1) | 설정값이 기준이다. 일반 등급이 10원 버림을 거치지 않게 하려는 의도이고, 분석 추천안의 「주의」와 일치한다. |
+| 제약 1: 할인율을 설정 한 곳에서 읽는다 | 충족 | `MEMBER_DISCOUNT_RATES` 접근은 `member.py:16` 한 곳뿐이다. G2도 통과했다. |
+| 제약 2: 뷰 · 템플릿에 `0.9` · `10%` · 버림 규칙이 없다 | 충족 | `shop_views.py`의 `0.9` · `ROUND_HALF_UP` · `% 10` · `settings` import가 사라졌다. `header_extra.html:12`는 `{{ member_tier|discount_rate }}%`를 쓴다. |
+| 제약 3: 설정값을 바꾸지 않았다 | 충족 | `bakery/settings.py`는 diff에 없다. |
+| 제약 4: 표시 형식과 화면 구성이 그대로다 | 충족 | 템플릿 변경은 `{% load member %}`와 배너 숫자 치환뿐이다. |
+| 이름 규칙 · 테스트 표준 | 해당 없음 | 테스트 파일이 diff에 없다. |
+| 커밋 · 태그는 참여자가 한다 | 확인 불가(추측) | 커밋 주체는 diff로 알 수 없다. |
+| 스멜 기준선(판단형) | 참고 2건 | 아래 참고 1, 2. |
+
+## Spec 축 (`docs/request-2.md` · `docs/rules-2.md` · `harness/CONTRACT-2.md`)
+
+| 항목 | 결과 | 근거 |
+|---|---|---|
+| P1: 일반 등급은 모든 화면에서 정가 | 충족 | `rate == 0`이면 `price`를 그대로 돌려준다(`member.py:23-24`). 회귀 P1 통과. |
+| P2: 정가 × (100 − 할인율) ÷ 100, 10원 미만 버림, 모든 화면 같은 값 | 충족 | 네 곳이 같은 함수를 쓴다. 정수 나눗셈이라 부동소수 오차가 없다. 손계산: 4,350 → 3,915 → 3,910, 2,990 → 2,691 → 2,690. 회귀 P2 통과. |
+| P3: 줄 금액 = 단가 × 수량, 합계 = 줄 금액의 합 | 충족 | 줄 금액 식은 원래 그대로다. 회귀 P3과 재현 C1 통과(단가 3,910 · 합계 7,820). |
+| P4: 배너 할인율 = 적용 할인율 | 충족 | 배너가 `discount_rate`(`member.py:14-16`)를 읽고 `member_price`도 같은 함수를 쓴다. 회귀 P4와 재현 G1 통과. |
+| 완료 조건 1: 골드 금액이 모든 화면에서 같다 | 충족 | 재현 C1 통과. |
+| 완료 조건 2: 설정 한 곳만 바꾸면 다섯 화면이 따라간다 | 충족 | 재현 G1 통과(15%에서 4,350 × 85 // 100 = 3,697 → 3,690, 배너 「15%」). 재현 G2 통과(참조 1곳 · 하드코딩 0곳). |
+| 범위 밖 동작(scope creep) | 없음 | 새 기능이나 화면 변경이 없다. `discount_rate`는 배너에 필요해서 추가했다. |
+| 지킬 기능(P5 주문 후 장바구니 비움 · P6 등급 선택) | 충족 | 장바구니 비움 코드는 diff에 없다. 회귀 P5 · P6 통과. |
+| 문서 정합 | 충족 | `notes/FEATURE_MAP.md`의 F-PRICING-004 근거가 `member.py:discount_rate`로 바뀌어 실제 코드와 맞다. |
+
+## 지적
+
+**필수 수정:** 없음
+
+**참고**
+
+| 파일:줄 | 내용 | 제안 |
+|---|---|---|
+| `catalog/templatetags/member.py:23-24` | 할인율이 0이면 일찍 정가를 돌려주는 분기다. 골드 할인율이 0으로 바뀌면 10원 미만 버림이 적용되지 않아 P2의 「버림」과 어긋날 수 있다. 업무 규칙에는 할인율 0의 정의가 없다(추측: 운영팀이 0을 설정할 계획은 문서에 없다). | 조치 불필요. 필요하면 다음 요청에서 규칙으로 정한다. |
+| `catalog/shop_views.py:7` · `catalog/templatetags/member.py:1-5` | 뷰가 템플릿 필터 모듈을 import한다(책임 위치의 어색함). `notes/analysis-2.md` 6절이 방법 A의 단점으로 이미 인정한 사항이다. 모듈 docstring은 「상품 목록 표의 회원가 칸」용이라고만 적혀 있어, 이제 모든 화면의 공용 계산이라는 사실과 어긋난다. | docstring을 「회원가 계산과 배너 할인율의 공용 자리」로 고친다. 파일 위치는 이번 범위에서는 그대로 둔다. |
+| 이 문서 위쪽 첫 리뷰 | 근거 절의 `git diff --name-only baseline-2`가 앱 파일 3개만 나온다고 적었다. 최종 커밋 기준 diff에는 `notes/FEATURE_MAP.md` · `notes/review-2.md`도 있다. `notes/`는 범위 규칙 밖이라 위반은 아니고 서술이 덜 정확할 뿐이다. | 이 덧붙임으로 정정한다. |
+
+첫 리뷰의 참고 2건(배너 문구 「골드 회원」 하드코딩, `discount_rate`의 KeyError)은 되풀이하지 않았다. 담당이 직접 확인하지 못한 것: `check.py all`, `set_tier` 본문의 등급 검증(`TIERS`로 거른다는 점은 상수 정의로만 추측).
